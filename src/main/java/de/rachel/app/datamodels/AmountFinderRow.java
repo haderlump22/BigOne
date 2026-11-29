@@ -51,7 +51,7 @@ public class AmountFinderRow {
 
   public LocalDate getBillingMonth() {return billingMonth.get();}
   public ObjectProperty<LocalDate> billingMonthProperty() {return billingMonth;}
-  public void setBillingmonth(LocalDate billingMonth) {this.billingMonth.set(billingMonth);}
+  public void setBillingMonth(LocalDate billingMonth) {this.billingMonth.set(billingMonth);}
 
   public String getBookingEvent() {return bookingEvent.get();}
   public StringProperty bookingEventProperty() {return bookingEvent;}

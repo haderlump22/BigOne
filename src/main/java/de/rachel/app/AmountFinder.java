@@ -127,7 +127,7 @@ public class AmountFinder {
       }
 
       if (updateBillingMonthToDatabase(event.getRowValue().getTransactionId(), newValue)) {
-        event.getRowValue().setBillingmonth(newValue);
+        event.getRowValue().setBillingMonth(newValue);
       } else {
         event.getTableView().refresh();
       }
