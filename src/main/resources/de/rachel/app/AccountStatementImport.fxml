@@ -74,11 +74,11 @@
       </HBox>
       <TableView fx:id="tableAmountFinder" editable="true" prefHeight="440.0" prefWidth="822.0">
         <columns>
-          <TableColumn fx:id="colTransactionId" prefWidth="92.0" resizable="false" text="Wertstellung" />
+          <TableColumn fx:id="colValueDate" prefWidth="92.0" resizable="false" text="Wertstellung" />
           <TableColumn fx:id="colCdtDbtIndicator" prefWidth="28.0" resizable="false" text="s/h" />
-          <TableColumn fx:id="colDate" prefWidth="65.0" resizable="false" text="Betrag" />
+          <TableColumn fx:id="colAmount" prefWidth="65.0" resizable="false" text="Betrag" />
           <TableColumn fx:id="colComment" prefWidth="316.0" resizable="false" text="Buchtext" />
-          <TableColumn fx:id="colAmount" prefWidth="78.0" resizable="false" text="DBIT/CRDT" />
+          <TableColumn fx:id="colCdtDbtName" prefWidth="78.0" resizable="false" text="DBIT/CRDT" />
           <TableColumn fx:id="colBillingMonth" minWidth="0.0" prefWidth="98.0" resizable="false" text="LiquiMonat" />
           <TableColumn fx:id="colBookingEvent" prefWidth="126.0" resizable="false" text="Ereignis" />
         </columns>
