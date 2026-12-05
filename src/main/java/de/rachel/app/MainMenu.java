@@ -67,6 +67,31 @@ public class MainMenu {
       fxmlLoadFailure.showAndWait();
     }
   }
+  @FXML
+  protected void openAccountStatementImport(ActionEvent event) {
+    Stage accountStatementImportStage = new Stage();
+
+    try {
+      FXMLLoader fxmlLoader = new FXMLLoader(Main.class.getResource("AccountStatementImport.fxml"));
+      fxmlLoader.setControllerFactory(controllerClass -> {
+        return new AccountStatementImport(dbConnection);
+      });
+
+      Scene accountStatementImportScene = new Scene(fxmlLoader.load());
+
+      accountStatementImportStage.setResizable(false);
+      accountStatementImportStage.setTitle("Kontoauszug importieren");
+      accountStatementImportStage.setScene(accountStatementImportScene);
+      accountStatementImportStage.show();
+    } catch (IOException ex) {
+      Alert fxmlLoadFailure = new Alert(AlertType.ERROR);
+
+      fxmlLoadFailure.setTitle("Fehler");
+      fxmlLoadFailure.setHeaderText("konnte fxml Datei nicht laden...");
+      fxmlLoadFailure.setContentText(ex.getMessage());
+      fxmlLoadFailure.showAndWait();
+    }
+  }
 
   void setConnection(Connection dbConnection) {
     this.dbConnection = dbConnection;

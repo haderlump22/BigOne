@@ -18,17 +18,17 @@
    <children>
       <HBox alignment="CENTER" prefHeight="108.0" prefWidth="785.0">
          <children>
-            <Button mnemonicParsing="false" text="Auszug öffnen">
+            <Button fx:id="openAccountStatementButton" mnemonicParsing="false" text="Auszug öffnen">
                <HBox.margin>
                   <Insets right="20.0" />
                </HBox.margin>
             </Button>
-            <Button mnemonicParsing="false" text="importieren">
+            <Button fx:id="importDataButton" mnemonicParsing="false" onAction="#importAccountStatementData" text="importieren">
                <HBox.margin>
                   <Insets right="20.0" />
                </HBox.margin>
             </Button>
-            <Label prefHeight="25.0" prefWidth="285.0" styleClass="bordered-label" text="IBAN:">
+            <Label fx:id="ibanInfo" prefHeight="25.0" prefWidth="285.0" styleClass="bordered-label" text="IBAN:">
                <HBox.margin>
                   <Insets right="70.0" />
                </HBox.margin>
@@ -40,8 +40,8 @@
                <content>
                   <GridPane>
                     <columnConstraints>
-                      <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                      <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
+                      <ColumnConstraints hgrow="SOMETIMES" maxWidth="77.0" minWidth="10.0" prefWidth="46.0" />
+                      <ColumnConstraints hgrow="SOMETIMES" maxWidth="121.0" minWidth="10.0" prefWidth="121.0" />
                     </columnConstraints>
                     <rowConstraints>
                       <RowConstraints minHeight="10.0" prefHeight="30.0" vgrow="SOMETIMES" />
@@ -58,8 +58,8 @@
                               <Font name="System Bold" size="14.0" />
                            </font>
                         </Label>
-                        <DatePicker GridPane.columnIndex="1" />
-                        <DatePicker GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                        <DatePicker fx:id="dateFrom" prefHeight="26.0" prefWidth="122.0" GridPane.columnIndex="1" />
+                        <DatePicker fx:id="dateTo" GridPane.columnIndex="1" GridPane.rowIndex="1" />
                      </children>
                   </GridPane>
                </content>
@@ -72,7 +72,7 @@
             <Insets left="20.0" right="20.0" top="20.0" />
          </VBox.margin>
       </HBox>
-      <TableView fx:id="tableAmountFinder" editable="true" prefHeight="440.0" prefWidth="822.0">
+      <TableView fx:id="tableAccountStatementImport" editable="true" prefHeight="440.0" prefWidth="822.0">
         <columns>
           <TableColumn fx:id="colValueDate" prefWidth="92.0" resizable="false" text="Wertstellung" />
           <TableColumn fx:id="colCdtDbtIndicator" prefWidth="28.0" resizable="false" text="s/h" />

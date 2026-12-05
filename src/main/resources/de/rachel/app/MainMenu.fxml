@@ -22,7 +22,7 @@
               <MenuItem mnemonicParsing="false" text="Abschluss" />
                   <MenuItem mnemonicParsing="false" text="Beträge finden" onAction="#openAmountFinder"/>
                   <MenuItem mnemonicParsing="false" text="Kontostand" />
-                  <MenuItem mnemonicParsing="false" text="Import" />
+                  <MenuItem mnemonicParsing="false" text="Import" onAction="#openAccountStatementImport"/>
             </items>
           </Menu>
           <Menu mnemonicParsing="false" text="Tabellen">
