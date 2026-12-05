@@ -19,7 +19,7 @@ import javafx.scene.control.cell.TextFieldTableCell;
 
 public class AmountFinder {
   private Connection dbConnection = null;
-  ObservableList<AmountFinderRow> amountFinderData = FXCollections.observableArrayList();
+  private ObservableList<AmountFinderRow> amountFinderData = FXCollections.observableArrayList();
 
   @FXML private TableView<AmountFinderRow> tableAmountFinder;
   @FXML private TableColumn<AmountFinderRow, Integer> colTransactionId;
