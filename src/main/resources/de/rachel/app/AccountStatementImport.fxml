@@ -58,8 +58,8 @@
                               <Font name="System Bold" size="14.0" />
                            </font>
                         </Label>
-                        <DatePicker fx:id="dateFrom" prefHeight="26.0" prefWidth="122.0" GridPane.columnIndex="1" />
-                        <DatePicker fx:id="dateTo" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                        <DatePicker fx:id="dateFrom" disable="true" prefHeight="26.0" prefWidth="122.0" GridPane.columnIndex="1" />
+                        <DatePicker fx:id="dateTo" disable="true" GridPane.columnIndex="1" GridPane.rowIndex="1" />
                      </children>
                   </GridPane>
                </content>

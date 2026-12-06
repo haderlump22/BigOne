@@ -9,11 +9,13 @@ import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.ArrayList;
@@ -41,7 +43,7 @@ import org.w3c.dom.NodeList;
 public class ReadCamt {
     private Document KontoAuszug;
     // private String[][] buchungen = new String[0][0];
-    private String[] csvContent;
+    private List<String> csvContent;
     private String sIBAN = "";
     private String AccountOwner = "";
     private String[] NodeToFind = { "ValDt", "CdtDbtInd", "Amt", "Ustrd", "Cdtr", "Dbtr", "UltmtCdtr", "UltmtDbtr" };
@@ -54,14 +56,14 @@ public class ReadCamt {
     private String cdtDbtInd, cdtDbtName, comment, bookingEvent;
     private Double amount;
 
-    ReadCamt(String PathAndFile, Connection LoginCN) {
+    ReadCamt(File accountStatementFile, Connection LoginCN) {
         this.cn = LoginCN;
 
         // decide what FileType must be read
-        if (PathAndFile.endsWith("ZIP") || PathAndFile.endsWith("zip")) {
+        if (accountStatementFile.getName().endsWith("ZIP") || accountStatementFile.getName().endsWith("zip")) {
             // extract Zip File and read each xml file to one Array
             try {
-                fis = new FileInputStream(new File(PathAndFile));
+                fis = new FileInputStream(accountStatementFile);
                 BufferedInputStream bfis = new BufferedInputStream(fis);
                 ZipInputStream zipis = new ZipInputStream(bfis);
                 String filecontent;
@@ -111,8 +113,8 @@ public class ReadCamt {
                 // TODO Auto-generated catch block
                 e.printStackTrace();
             }
-        } else if (PathAndFile.endsWith("xml")) {
-            KontoAuszug = parseXML(PathAndFile);
+        } else if (accountStatementFile.getName().endsWith("xml")) {
+            KontoAuszug = parseXML(accountStatementFile);
 
             if (KontoAuszug != null) {
                 // set IBAN from EBICs File
@@ -131,13 +133,13 @@ public class ReadCamt {
             }
         } else {
             // the other possibility is csv
-            csvContent = ReadCsv(PathAndFile);
+            csvContent = readCsv(accountStatementFile);
 
             // chech witch Bank is the Account from
             // 0 nothing is found
             // 1 ING DIBA
             // 2 Postbank csv
-            int iBank = checkBank();
+            int iBank = checkBank(csvContent);
 
             switch (iBank) {
                 case 0:
@@ -180,11 +182,11 @@ public class ReadCamt {
         billingMonth = LocalDate.parse((findSubs(actualItem, NodeToFind[0], "").trim()).substring(0, 8) + "01");
         bookingEvent = getPossibleEventId(comment);
     }
-    private Document parseXML(String PathAndFile) {
+    private Document parseXML(File accountStatementFile) {
         DocumentBuilder DocBuilder = getDocBuilder();
 
         try {
-            return DocBuilder.parse(new File(PathAndFile));
+            return DocBuilder.parse(accountStatementFile);
         } catch (SAXException e) {
             e.printStackTrace();
             return null;
@@ -315,57 +317,19 @@ public class ReadCamt {
         return ValueToFind;
     }
 
-    private String[] ReadCsv(String PathAndFile) {
-        String[] sContent = new String[0];
-        int iRows = 0;
+    private List<String> readCsv(File accountStatementFile) {
+      List<String> csvContent = new ArrayList<>();
 
-        // if the CSV File has more than 0 Rows
-        if ((iRows = getCsvRowCount(PathAndFile)) > 0) {
-            BufferedReader KontoauszugCsv = null;
-            try {
-                KontoauszugCsv = new BufferedReader(new FileReader(PathAndFile));
-            } catch (FileNotFoundException e) {
-                e.printStackTrace();
-            }
+      try (Stream<String> stream = Files.lines(accountStatementFile.toPath(), StandardCharsets.UTF_8)) {
+        csvContent = stream
+            .map(String::trim)
+            .filter(line -> !line.isEmpty())
+            .toList(); // ab Java 16 (bzw. .collect(Collectors.toList()) bei älteren Versionen)
+      } catch (IOException e) {
+        e.printStackTrace();
+      }
 
-            sContent = new String[iRows];
-
-            // to inspect the content of the CSV File we import all in an Array
-            for (int i = 0; i < iRows; i++) {
-                try {
-                    sContent[i] = KontoauszugCsv.readLine();
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
-        }
-        return sContent;
-    }
-
-    private int getCsvRowCount(String PathAndFile) {
-        BufferedReader KontoauszugCsv = null;
-        try {
-            KontoauszugCsv = new BufferedReader(new FileReader(PathAndFile));
-        } catch (FileNotFoundException e) {
-            e.printStackTrace();
-        }
-
-        // count the Rows
-        int iRows = 0;
-
-        try {
-            while (KontoauszugCsv.readLine() != null)
-                iRows++;
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-
-        try {
-            KontoauszugCsv.close();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-        return iRows;
+      return csvContent;
     }
 
     private void readDibaData(String[] csvContent) {
@@ -546,18 +510,18 @@ public class ReadCamt {
         return "";
     }
 
-    private int checkBank() {
+    private int checkBank(List<String> csvContent) {
         String[] rowParts;
         // in the CSV Data we can check from witch Bank they are
 
         // in line 5 we find the info for the ING
-        rowParts = csvContent[4].split(";");
+        rowParts = csvContent.get(4).split(";");
         if (rowParts[0].equals("Bank") && rowParts[1].equals("ING")) {
             return 1;
         }
 
         // or in line 3 we find the info for the Postbank
-        rowParts = csvContent[2].split(";");
+        rowParts = csvContent.get(2).split(";");
         if (rowParts[0].equals("Postbank Giro plus")) {
             return 2;
         }

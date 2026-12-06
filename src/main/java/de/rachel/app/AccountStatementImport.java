@@ -1,29 +1,37 @@
 package de.rachel.app;
 
+import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 
 import de.rachel.app.datamodels.AccountStatementImportRow;
-import de.rachel.app.datamodels.AmountFinderRow;
 import de.rachel.app.util.InputFormatters;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.cell.TextFieldTableCell;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+
 import org.controlsfx.control.SearchableComboBox;
 
 public class AccountStatementImport {
   private Connection dbConnection = null;
   private ObservableList<AccountStatementImportRow> accountStatementImportData = FXCollections.observableArrayList();
 
-  @FXML private TableView<AmountFinderRow> tableAccountStatementImport;
+  @FXML private TableView<AccountStatementImportRow> tableAccountStatementImport;
   @FXML private TableColumn<AccountStatementImportRow, LocalDate> colValueDate;
   @FXML private TableColumn<AccountStatementImportRow, String> colCdtDbtIndicator;
   @FXML private TableColumn<AccountStatementImportRow, Double> colAmount;
@@ -32,6 +40,9 @@ public class AccountStatementImport {
   @FXML private TableColumn<AccountStatementImportRow, LocalDate> colBillingMonth;
   @FXML private TableColumn<AccountStatementImportRow, String> colBookingEvent;
   @FXML private Label iban;
+  @FXML private Button openAccountStatementButton;
+  @FXML private DatePicker dateFrom;
+  @FXML private DatePicker dateTo;
   private SearchableComboBox<String> bookingEventComboBox;
 
   @FXML
@@ -134,6 +145,8 @@ public class AccountStatementImport {
         return item == null ? "" : item;
       }
     });
+
+    tableAccountStatementImport.setItems(accountStatementImportData);
   }
 
   AccountStatementImport(Connection dbConnection) {
@@ -201,12 +214,26 @@ public class AccountStatementImport {
   }
 
   @FXML
-  private void openAccountStatement() {
+  private void openAccountStatement(ActionEvent event) {
+    if (event.getSource() instanceof Button sourceNode && sourceNode.getScene() != null) {
+      Window window = sourceNode.getScene().getWindow();
+      if (window instanceof Stage stage) {
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Datei auswählen");
+        fileChooser.setInitialDirectory(new File(System.getProperty("user.home")));
+        fileChooser.getExtensionFilters().addAll(
+          new FileChooser.ExtensionFilter("Kontoauszüge", "*.csv", "*.CSV", "*.zip", "*.ZIP", "*.xml", "*.XML")
+        );
 
+        File selectedFile = fileChooser.showOpenDialog(stage);
+
+        System.out.println(selectedFile.toString());
+      }
+    }
   }
 
   @FXML
-  private void importAccountStatementData() {
+  private void importAccountStatementData(ActionEvent event) {
 
   }
 }
