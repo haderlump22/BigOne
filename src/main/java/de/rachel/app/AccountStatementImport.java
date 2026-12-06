@@ -144,32 +144,37 @@ public class AccountStatementImport {
     DBTools getter = new DBTools(dbConnection);
     ObservableList<String> bookingEvents = FXCollections.observableArrayList();
 
-    if (isJointAccount(iban.getText().substring(5).replace(" ", ""))) {
-      getter.select("""
-          SELECT ha_kategorie_id id, kategoriebezeichnung bez
-          FROM ha_kategorie
-          ORDER BY 2
-          """);
-    } else {
-      getter.select("""
-          SELECT ereigniss_id id, ereigniss_krzbez bez
-          FROM kontenereignisse
-          WHERE gueltig = TRUE
-          ORDER BY 2
-          """);
-    }
+    String extractIban = iban.getText().substring(5).replace(" ", "");
 
-    try {
-      getter.beforeFirst();
-
-      while (getter.next()) {
-        bookingEvents.add(getter.getString("bez") + " (" + getter.getInt("id") + ")");
+    if (!extractIban.isEmpty()) {
+      if (isJointAccount(extractIban)) {
+        getter.select("""
+            SELECT ha_kategorie_id id, kategoriebezeichnung bez
+            FROM ha_kategorie
+            ORDER BY 2
+            """);
+      } else {
+        getter.select("""
+            SELECT ereigniss_id id, ereigniss_krzbez bez
+            FROM kontenereignisse
+            WHERE gueltig = TRUE
+            ORDER BY 2
+            """);
       }
 
-    } catch (Exception e) {
-      System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
-          + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
+      try {
+        getter.beforeFirst();
+
+        while (getter.next()) {
+          bookingEvents.add(getter.getString("bez") + " (" + getter.getInt("id") + ")");
+        }
+
+      } catch (Exception e) {
+        System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
+            + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
+      }
     }
+
     return bookingEvents;
   }
 
@@ -193,5 +198,15 @@ public class AccountStatementImport {
     }
 
     return isJointAccount;
+  }
+
+  @FXML
+  private void openAccountStatement() {
+
+  }
+
+  @FXML
+  private void importAccountStatementData() {
+
   }
 }

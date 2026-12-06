@@ -18,7 +18,7 @@
    <children>
       <HBox alignment="CENTER" prefHeight="108.0" prefWidth="785.0">
          <children>
-            <Button fx:id="openAccountStatementButton" mnemonicParsing="false" text="Auszug öffnen">
+            <Button fx:id="openAccountStatementButton" mnemonicParsing="false" onAction="#openAccountStatement" text="Auszug öffnen">
                <HBox.margin>
                   <Insets right="20.0" />
                </HBox.margin>
@@ -28,7 +28,7 @@
                   <Insets right="20.0" />
                </HBox.margin>
             </Button>
-            <Label fx:id="ibanInfo" prefHeight="25.0" prefWidth="285.0" styleClass="bordered-label" text="IBAN:">
+            <Label fx:id="iban" prefHeight="25.0" prefWidth="285.0" styleClass="bordered-label" text="IBAN:">
                <HBox.margin>
                   <Insets right="70.0" />
                </HBox.margin>
@@ -50,7 +50,7 @@
                      <children>
                         <Label text="von">
                            <font>
-                              <Font size="14.0" />
+                              <Font name="System Bold" size="14.0" />
                            </font>
                         </Label>
                         <Label text="bis" GridPane.rowIndex="1">
