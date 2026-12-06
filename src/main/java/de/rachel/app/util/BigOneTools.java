@@ -1,4 +1,9 @@
-package de.rachel.app;
+package de.rachel.app.util;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+
+import de.rachel.app.DBTools;
 
 public class BigOneTools {
 
@@ -15,6 +20,27 @@ public class BigOneTools {
 
   static public int extractEreigId(String event) {
     return Integer.valueOf(event.substring(event.indexOf('(') + 1, event.indexOf(')')));
+  }
+
+  static public boolean isJointAccount(String iban, Connection dbConnection) {
+    DBTools getter = new DBTools(dbConnection);
+    boolean isJointAccount = false;
+
+    getter.select("""
+        SELECT bemerkung
+        FROM konten
+        WHERE iban = '%s'
+        """.formatted(iban));
+
+    try {
+      getter.first();
+      isJointAccount = getter.getString("bemerkung").equals("Haushaltskonto");
+    } catch (SQLException e) {
+      e.printStackTrace();
+      System.exit(1);
+    }
+
+    return isJointAccount;
   }
 
   static public String datum_wandeln(String text, int iArt) {
