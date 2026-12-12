@@ -2,7 +2,6 @@ package de.rachel.app;
 
 import java.io.File;
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.LocalDate;
 
 import de.rachel.app.datamodels.AccountStatementImportRow;
@@ -44,12 +43,26 @@ public class AccountStatementImport {
   @FXML private DatePicker dateFrom;
   @FXML private DatePicker dateTo;
   private SearchableComboBox<String> bookingEventComboBox;
+  private ObservableList<String> bookingEvents = FXCollections.observableArrayList();
+  private TableCell<AccountStatementImportRow, String> activeEditingCell;
+  private boolean syncingComboBoxValue = false;
 
   @FXML
   public void initialize() {
     // todo combobox has to fill when accountstatement is load
     // and we know what iban we use
-    bookingEventComboBox = new SearchableComboBox<String>();
+    bookingEventComboBox = new SearchableComboBox<String>(bookingEvents);
+    bookingEventComboBox.setStyle("-fx-font-size: 9px;");
+    bookingEventComboBox.valueProperty().addListener((observable, oldValue, newValue) -> {
+        if (syncingComboBoxValue || newValue == null) {
+            return;
+        }
+        if (activeEditingCell != null && activeEditingCell.isEditing()) {
+            TableCell<AccountStatementImportRow, String> cell = activeEditingCell;
+            activeEditingCell = null;
+            cell.commitEdit(newValue);
+        }
+    });
 
     colValueDate.setCellValueFactory(cellData -> cellData.getValue().valueDateProperty());
     colCdtDbtIndicator.setCellValueFactory(cellData -> cellData.getValue().cdtDbtIndicatorProperty());
@@ -87,18 +100,6 @@ public class AccountStatementImport {
 
     colBookingEvent.setCellValueFactory(cellData -> cellData.getValue().bookingEventProperty());
     colBookingEvent.setCellFactory(col -> new TableCell<>() {
-
-      // Instanz-Initialisierungsblock dieser anonymen TableCell-Klasse:
-      // Läuft einmal pro neu erzeugter TableCell, sobald das Feld comboBox steht.
-      {
-        // Auswahl übernehmen, sobald ein Eintrag gewählt wird
-        bookingEventComboBox.valueProperty().addListener((observable, oldValue, newValue) -> {
-          if (isEditing() && newValue != null) {
-            commitEdit(newValue);
-          }
-        });
-      }
-
       @Override
       public void startEdit() {
         if (!isEditable() || !getTableView().isEditable() || !getTableColumn().isEditable()) {
@@ -106,14 +107,25 @@ public class AccountStatementImport {
         }
         super.startEdit();
 
-        bookingEventComboBox.setValue(getItem());
-        setText(null);
-        setGraphic(bookingEventComboBox);
-        bookingEventComboBox.requestFocus();
+        if (!isEmpty()) {
+          activeEditingCell = this;
+          syncingComboBoxValue = true;
+          try {
+            bookingEventComboBox.setValue(getItem());
+          } finally {
+            syncingComboBoxValue = false;
+          }
+          setText(null);
+          setGraphic(bookingEventComboBox);
+          bookingEventComboBox.requestFocus();
+        }
       }
 
       @Override
       public void cancelEdit() {
+        if (activeEditingCell == this) {
+          activeEditingCell = null;
+        }
         super.cancelEdit();
         setText(formatItem(getItem()));
         setGraphic(null);
@@ -121,6 +133,9 @@ public class AccountStatementImport {
 
       @Override
       public void commitEdit(String newValue) {
+        if (activeEditingCell == this) {
+          activeEditingCell = null;
+        }
         super.commitEdit(newValue);
         setText(formatItem(newValue));
         setGraphic(null);
@@ -146,6 +161,16 @@ public class AccountStatementImport {
       private String formatItem(String item) {
         return item == null ? "" : item;
       }
+    });
+    colBookingEvent.setOnEditCommit(event -> {
+      String newValue = event.getNewValue();
+
+      if (newValue == null) {
+        event.getTableView().refresh();
+        return;
+      }
+
+      event.getRowValue().setBookingEvent(newValue);
     });
 
     tableAccountStatementImport.setItems(accountStatementImportData);
@@ -175,64 +200,38 @@ public class AccountStatementImport {
     this.dbConnection = dbConnection;
   }
 
-  private ObservableList<String> getBookingEvents() {
+  private ObservableList<String> getBookingEvents(boolean isJointAccount) {
     DBTools getter = new DBTools(dbConnection);
     ObservableList<String> bookingEvents = FXCollections.observableArrayList();
 
-    String extractIban = iban.getText().substring(5).replace(" ", "");
+    if (isJointAccount) {
+      getter.select("""
+          SELECT ha_kategorie_id id, kategoriebezeichnung bez
+          FROM ha_kategorie
+          ORDER BY 2
+          """);
+    } else {
+      getter.select("""
+          SELECT ereigniss_id id, ereigniss_krzbez bez
+          FROM kontenereignisse
+          WHERE gueltig = TRUE
+          ORDER BY 2
+          """);
+    }
 
-    if (!extractIban.isEmpty()) {
-      if (isJointAccount(extractIban)) {
-        getter.select("""
-            SELECT ha_kategorie_id id, kategoriebezeichnung bez
-            FROM ha_kategorie
-            ORDER BY 2
-            """);
-      } else {
-        getter.select("""
-            SELECT ereigniss_id id, ereigniss_krzbez bez
-            FROM kontenereignisse
-            WHERE gueltig = TRUE
-            ORDER BY 2
-            """);
+    try {
+      getter.beforeFirst();
+
+      while (getter.next()) {
+        bookingEvents.add(getter.getString("bez") + " (" + getter.getInt("id") + ")");
       }
 
-      try {
-        getter.beforeFirst();
-
-        while (getter.next()) {
-          bookingEvents.add(getter.getString("bez") + " (" + getter.getInt("id") + ")");
-        }
-
-      } catch (Exception e) {
-        System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
-            + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
-      }
+    } catch (Exception e) {
+      System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
+          + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
     }
 
     return bookingEvents;
-  }
-
-  private boolean isJointAccount(String iban) {
-    DBTools getter = new DBTools(dbConnection);
-    boolean isJointAccount = false;
-
-    getter.select("""
-        SELECT bemerkung
-        FROM konten
-        WHERE iban = '%s'
-        """.formatted(iban));
-
-    try {
-      getter.first();
-      isJointAccount = getter.getString("bemerkung").equals("Haushaltskonto");
-    } catch (SQLException e) {
-      System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
-          + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
-      System.exit(1);
-    }
-
-    return isJointAccount;
   }
 
   @FXML
@@ -252,6 +251,9 @@ public class AccountStatementImport {
         ReadCamt accountStatement = new ReadCamt(selectedFile, dbConnection);
 
         if (accountStatement.getAccountStatementTransactionCount() > 0) {
+          // once we know whether account ist joint or not, we can fill the combobox with the correct events
+          bookingEvents.setAll(getBookingEvents(accountStatement.isJointAccount()));
+
           accountStatementImportData.setAll(accountStatement.getBuchungen());
           iban.setText("IBAN: " + accountStatement.getIbanFormatted());
           importDataButton.setDisable(false);
