@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.time.LocalDate;
 
 import de.rachel.app.datamodels.AmountFinderRow;
+import de.rachel.app.util.BigOneTools;
 import de.rachel.app.util.InputFormatters;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;

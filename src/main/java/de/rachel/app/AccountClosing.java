@@ -39,6 +39,7 @@ import javax.swing.text.MaskFormatter;
 import javax.swing.text.NumberFormatter;
 
 import de.rachel.app.records.MonthlyFixedCostsRow;
+import de.rachel.app.util.BigOneTools;
 
 public class AccountClosing {
     private JFrame liquiwindow;
