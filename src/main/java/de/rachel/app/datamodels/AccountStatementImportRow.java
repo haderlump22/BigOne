@@ -18,13 +18,13 @@ public class AccountStatementImportRow {
   private final ObjectProperty<LocalDate> billingMonth = new SimpleObjectProperty<>();
   private final StringProperty bookingEvent = new SimpleStringProperty();
 
-  public AccountStatementImportRow(LocalDate valueDate, String cdtDbtIndicator, Double amount, String comment, String cdtDbtName,
+  public AccountStatementImportRow(LocalDate valueDate, String cdtDbtIndicator, String cdtDbtName, Double amount, String comment,
       LocalDate billingMonth, String bookingEvent) {
     this.valueDate.set(valueDate);
     this.cdtDbtIndicator.set(cdtDbtIndicator);
+    this.cdtDbtName.set(cdtDbtName);
     this.amount.set(amount);
     this.comment.set(comment);
-    this.cdtDbtName.set(cdtDbtName);
     this.billingMonth.set(billingMonth);
     this.bookingEvent.set(bookingEvent);
   }
@@ -35,15 +35,15 @@ public class AccountStatementImportRow {
   public String getCdtDbtIndicator() {return cdtDbtIndicator.get();}
   public StringProperty cdtDbtIndicatorProperty() {return cdtDbtIndicator;}
 
+  public String getCdtDbtName() {return cdtDbtName.get();}
+  public StringProperty cdtDbtNameProperty() {return cdtDbtName;}
+
   public Double getAmount() {return amount.get();}
   public DoubleProperty amountProperty() {return amount;}
 
   public String getComment() {return comment.get();}
   public StringProperty commentProperty() {return comment;}
   public void setComment(String comment) {this.comment.set(comment);}
-
-  public String getCdtDbtName() {return cdtDbtName.get();}
-  public StringProperty cdtDbtNameProperty() {return cdtDbtName;}
 
   public LocalDate getBillingMonth() {return billingMonth.get();}
   public ObjectProperty<LocalDate> billingMonthProperty() {return billingMonth;}

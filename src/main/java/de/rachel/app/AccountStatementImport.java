@@ -16,7 +16,6 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
@@ -41,13 +40,16 @@ public class AccountStatementImport {
   @FXML private TableColumn<AccountStatementImportRow, String> colBookingEvent;
   @FXML private Label iban;
   @FXML private Button openAccountStatementButton;
+  @FXML private Button importDataButton;
   @FXML private DatePicker dateFrom;
   @FXML private DatePicker dateTo;
   private SearchableComboBox<String> bookingEventComboBox;
 
   @FXML
   public void initialize() {
-    bookingEventComboBox = new SearchableComboBox<String>(getBookingEvents());
+    // todo combobox has to fill when accountstatement is load
+    // and we know what iban we use
+    bookingEventComboBox = new SearchableComboBox<String>();
 
     colValueDate.setCellValueFactory(cellData -> cellData.getValue().valueDateProperty());
     colCdtDbtIndicator.setCellValueFactory(cellData -> cellData.getValue().cdtDbtIndicatorProperty());
@@ -147,6 +149,26 @@ public class AccountStatementImport {
     });
 
     tableAccountStatementImport.setItems(accountStatementImportData);
+
+    dateFrom.valueProperty().addListener((observable, oldDate, newDate) -> {
+      // newDate kann null sein (z. B. wenn das Eingabefeld geleert wurde)
+      if (newDate != null) {
+        dateTo.setDisable(false);
+      }
+    });
+
+    dateTo.valueProperty().addListener((observable, oldDate, newDate) -> {
+      // newDate kann null sein (z. B. wenn das Eingabefeld geleert wurde)
+      if (newDate != null) {
+        if (newDate.isAfter(dateFrom.getValue())) {
+          filterAccountStatementImportData(dateFrom.getValue(), dateTo.getValue());
+        } else {
+          dateFrom.setValue(null);
+          dateTo.setValue(null);
+          dateTo.setDisable(true);
+        }
+      }
+    });
   }
 
   AccountStatementImport(Connection dbConnection) {
@@ -227,7 +249,15 @@ public class AccountStatementImport {
 
         File selectedFile = fileChooser.showOpenDialog(stage);
 
-        System.out.println(selectedFile.toString());
+        ReadCamt accountStatement = new ReadCamt(selectedFile, dbConnection);
+
+        if (accountStatement.getAccountStatementTransactionCount() > 0) {
+          accountStatementImportData.setAll(accountStatement.getBuchungen());
+          iban.setText("IBAN: " + accountStatement.getIbanFormatted());
+          importDataButton.setDisable(false);
+          dateFrom.setDisable(false);
+        }
+
       }
     }
   }
@@ -235,5 +265,19 @@ public class AccountStatementImport {
   @FXML
   private void importAccountStatementData(ActionEvent event) {
 
+  }
+
+  private void filterAccountStatementImportData(LocalDate from, LocalDate to) {
+    // remove all ListElements that are not in the Timerange
+
+    for (int iRow = 0; iRow < accountStatementImportData.size(); iRow++) {
+      // if is not in the timerange, remove it
+      if (accountStatementImportData.get(iRow).getvalueDate().isBefore(from) || accountStatementImportData.get(iRow).getvalueDate().isAfter(to)) {
+        accountStatementImportData.remove(iRow);
+        // because we delete one Row in the array and the row after move to the actual
+        // index, wie must go on on the same index,
+        iRow--;
+      }
+    }
   }
 }

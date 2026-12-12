@@ -1,12 +1,10 @@
 package de.rachel.app;
 
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,15 +17,20 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.ArrayList;
-
-import javax.swing.JOptionPane;
+import java.util.Comparator;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import org.xml.sax.SAXException;
 
+import de.rachel.app.datamodels.AccountStatementImportRow;
 import de.rachel.app.records.RacTableRow;
+import de.rachel.app.util.BigOneTools;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Alert.AlertType;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -42,22 +45,21 @@ import org.w3c.dom.NodeList;
  */
 public class ReadCamt {
     private Document KontoAuszug;
-    // private String[][] buchungen = new String[0][0];
-    private List<String> csvContent;
     private String sIBAN = "";
     private String AccountOwner = "";
     private String[] NodeToFind = { "ValDt", "CdtDbtInd", "Amt", "Ustrd", "Cdtr", "Dbtr", "UltmtCdtr", "UltmtDbtr" };
     private boolean isJointAccount = false;
     private int accountId = 0;
-    private Connection cn = null;
+    private Connection dbConnection = null;
     private FileInputStream fis;
-    private List<RacTableRow> buchungen = new ArrayList<>();
+    private ObservableList<AccountStatementImportRow> buchungen = FXCollections.observableArrayList();
     private LocalDate valueDate, billingMonth;
     private String cdtDbtInd, cdtDbtName, comment, bookingEvent;
     private Double amount;
 
-    ReadCamt(File accountStatementFile, Connection LoginCN) {
-        this.cn = LoginCN;
+    ReadCamt(File accountStatementFile, Connection dbConnection) {
+        this.dbConnection = dbConnection;
+        List<String> csvContent;
 
         // decide what FileType must be read
         if (accountStatementFile.getName().endsWith("ZIP") || accountStatementFile.getName().endsWith("zip")) {
@@ -83,20 +85,19 @@ public class ReadCamt {
                                 sIBAN = findSubs(KontoAuszug.getElementsByTagName("Acct").item(0), "IBAN", "").trim();
 
                                 // when we know the IBAN we get the Information its an JointAccount or not
-                                isJointAccount = isJointAccount(sIBAN);
+                                isJointAccount = BigOneTools.isJointAccount(sIBAN, dbConnection);
 
                                 // write Entrys from EBICs File in to Array
                                 NodeList rows = KontoAuszug.getElementsByTagName("Ntry");
 
                                 for (int i = 0; i < rows.getLength(); i++) {
                                     fillVariablesWithNodeSubs(rows.item(i));
-                                    buchungen.add(new RacTableRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
+                                    buchungen.add(new AccountStatementImportRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
                                 }
                             }
                         }
                     }
                 } catch (IOException e) {
-                    // TODO Auto-generated catch block
                     e.printStackTrace();
                 }
 
@@ -105,15 +106,13 @@ public class ReadCamt {
                     zipis.close();
                     fis.close();
                 } catch (IOException e) {
-                    // TODO Auto-generated catch block
                     e.printStackTrace();
                 }
 
             } catch (FileNotFoundException e) {
-                // TODO Auto-generated catch block
                 e.printStackTrace();
             }
-        } else if (accountStatementFile.getName().endsWith("xml")) {
+        } else if (accountStatementFile.getName().endsWith("xml") || accountStatementFile.getName().endsWith("XML")) {
             KontoAuszug = parseXML(accountStatementFile);
 
             if (KontoAuszug != null) {
@@ -121,14 +120,14 @@ public class ReadCamt {
                 sIBAN = findSubs(KontoAuszug.getElementsByTagName("Acct").item(0), "IBAN", "").trim();
 
                 // when we know the IBAN we get the Information its an JointAccount or not
-                isJointAccount = isJointAccount(sIBAN);
+                isJointAccount = BigOneTools.isJointAccount(sIBAN, dbConnection);
 
                 // write Entrys from EBICs File in to Array
                 NodeList rows = KontoAuszug.getElementsByTagName("Ntry");
 
                 for (int i = 0; i < rows.getLength(); i++) {
                     fillVariablesWithNodeSubs(rows.item(i));
-                    buchungen.add(new RacTableRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
+                    buchungen.add(new AccountStatementImportRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
                 }
             }
         } else {
@@ -143,10 +142,14 @@ public class ReadCamt {
 
             switch (iBank) {
                 case 0:
-                    JOptionPane.showMessageDialog(null, "CSV Daten konten keiner bekannten Bank zugeordnet werden!",
-                            "Achtung", JOptionPane.INFORMATION_MESSAGE);
-                    System.exit(0);
-                    break;
+                  Alert bankNotKnown = new Alert(AlertType.ERROR);
+
+                  bankNotKnown.setTitle("Fehler");
+                  bankNotKnown.setHeaderText("Die CSV konnte keiner bekannten Bank zugordnet werden...");
+                  bankNotKnown.showAndWait();
+
+                  System.exit(0);
+                  break;
                 case 1:
                     // read the DIBA Content in this Object like the CAMT Data above
                     readDibaData(csvContent);
@@ -160,6 +163,10 @@ public class ReadCamt {
             }
         }
 
+        // after all is read we sorting from new to old transactions
+        if (buchungen.size() > 0) {
+          sortingAccountStatementTransactions();
+        }
         // and can find the accountId from the DB Table
         accountId = findAccountId(sIBAN);
     }
@@ -222,33 +229,9 @@ public class ReadCamt {
         }
     }
 
-    public int getBuchungsanzahl() {
+    public int getAccountStatementTransactionCount() {
         return buchungen.size();
     }
-
-    // public String getValDt(int iZeile) {
-    //     return buchungen[iZeile][ValueDate];
-    // }
-
-    // public String getCdtDbtInd(int iZeile) {
-    //     return buchungen[iZeile][CreditDebitIndicator];
-    // }
-
-    // public String getAmt(int iZeile) {
-    //     return buchungen[iZeile][Amount];
-    // }
-
-    // public String getUstrd(int iZeile) {
-    //     return buchungen[iZeile][Unstructured];
-    // }
-
-    // public String getCdtr(int iZeile) {
-    //     return buchungen[iZeile][Creditor];
-    // }
-
-    // public String getDbtr(int iZeile) {
-    //     return buchungen[iZeile][Debitor];
-    // }
 
     public String getIBAN() {
         return sIBAN;
@@ -332,43 +315,43 @@ public class ReadCamt {
       return csvContent;
     }
 
-    private void readDibaData(String[] csvContent) {
+    private void readDibaData(List<String> csvContent) {
         int iHeaderRow;
         String HeaderRowStartsWith;
 
-        // search IBAN in the csvContent
-        sIBAN = searchIban().replaceAll(" ", "");
-        AccountOwner = searchAccountOwner();
+        // search IBAN in the DibaCsvContent
+        sIBAN = searchIban(csvContent).replaceAll(" ", "");
+        AccountOwner = searchAccountOwner(csvContent);
 
         // when we know the IBAN we get the Information its an JointAccount or not
-        isJointAccount = isJointAccount(sIBAN);
+        isJointAccount = BigOneTools.isJointAccount(sIBAN, dbConnection);
 
         // check how many usable Datarows are in the csv
         // the length of the csvContent Array minus the not usable Rows one to that line
         // that
         // begins with defined Regexstring
         HeaderRowStartsWith = "^Buchung;Wertstellungsdatum.*";
-        iHeaderRow = findHeaderRow(HeaderRowStartsWith);
+        iHeaderRow = findHeaderRow(HeaderRowStartsWith, csvContent);
 
         // only if the Line where we start to Read Data, was found, we go on
         if (iHeaderRow > 0) {
 
             // the Diba Data begin in the row after the Header
-            for (int i = iHeaderRow + 1; i < csvContent.length; i++) {
-                valueDate = LocalDate.parse(csvContent[i].split(";")[1], DateTimeFormatter.ofPattern("d.M.yyyy"));
-                cdtDbtInd = !(csvContent[i].split(";")[7].startsWith("-")) ? "h" : "s";
-                cdtDbtName = csvContent[i].split(";")[2];
-                amount = (csvContent[i].split(";")[7].startsWith("-")
+            for (int rowIndex = iHeaderRow + 1; rowIndex < csvContent.size(); rowIndex++) {
+                valueDate = LocalDate.parse(csvContent.get(rowIndex).split(";")[1], DateTimeFormatter.ofPattern("d.M.yyyy"));
+                cdtDbtInd = !(csvContent.get(rowIndex).split(";")[7].startsWith("-")) ? "h" : "s";
+                cdtDbtName = csvContent.get(rowIndex).split(";")[2];
+                amount = (csvContent.get(rowIndex).split(";")[7].startsWith("-")
                         ? Double.valueOf(
-                                csvContent[i].split(";")[7].replace("-", "").replace(".", "").replaceAll(",", "."))
-                        : Double.valueOf(csvContent[i].split(";")[7].replace(".", "").replaceAll(",", ".")));
+                                csvContent.get(rowIndex).split(";")[7].replace("-", "").replace(".", "").replaceAll(",", "."))
+                        : Double.valueOf(csvContent.get(rowIndex).split(";")[7].replace(".", "").replaceAll(",", ".")));
 
-                comment = csvContent[i].split(";")[4] + " (" + csvContent[i].split(";")[2] + ")";
+                comment = csvContent.get(rowIndex).split(";")[4] + " (" + csvContent.get(rowIndex).split(";")[2] + ")";
 
                 billingMonth = valueDate.minusDays(valueDate.getDayOfMonth() - 1);
                 bookingEvent = getPossibleEventId(comment);
 
-                buchungen.add(new RacTableRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
+                buchungen.add(new AccountStatementImportRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
             }
         } else {
             System.err.println("FEHLER!!! In CSV Datei keine Zeile gefunden die dem Regex \"" + HeaderRowStartsWith
@@ -376,16 +359,14 @@ public class ReadCamt {
         }
     }
 
-    private void readPostbankData(String[] csvContent) {
+    private void readPostbankData(List<String> csvContent) {
         int iHeaderRow;
-        String AccountBalance;
-        boolean isGermanFormat = true;
 
         // IBAN is in Line 3 in the csvContent
-        sIBAN = csvContent[2].split(";")[2];
+        sIBAN = csvContent.get(2).split(";")[2];
 
         // when we know the IBAN we get the Information its an JointAccount or not
-        isJointAccount = isJointAccount(sIBAN);
+        isJointAccount = BigOneTools.isJointAccount(sIBAN, dbConnection);
 
         // AccountOwner ar not present in Postbank CSV
         this.AccountOwner = "";
@@ -393,122 +374,74 @@ public class ReadCamt {
         // Headerrow is in Line 8
         iHeaderRow = 7;
 
-        // Postbank sometimes change the Format of Numbers (sometime German (3.222,67)
-        // sometime englisch (3,112.23) )
-        // At the amount of the account balance in line 6 ca we check what Format is it
-        // at this time
-        AccountBalance = csvContent[5].split(";")[4];
-
-        // look at the Third place from behind, if there is a dot the Format is not
-        // German
-        Character DecimalSeparator = AccountBalance.charAt(AccountBalance.length() - 3);
-        if (DecimalSeparator.equals('.')) {
-            isGermanFormat = false;
-        }
-
-        // reinitial the Array buchungen new
-        // this.buchungen = new String[csvContent.length - 1 - 8][6];
-
         // the Diba Data begin in the row after the Header, end ends 1 line bevor the
         // last
-        for (int i = iHeaderRow + 1; i < (csvContent.length - 1); i++) {
-            // the Date in this fields has no leading zeros
-            // so i converted in so one
-            // Integer year, month, day;
-            // String convertedDate;
-            // year = Integer.parseInt(csvContent[i].split(";")[1].split("\\.")[2]);
-            // month = Integer.parseInt(csvContent[i].split(";")[1].split("\\.")[1]);
-            // day = Integer.parseInt(csvContent[i].split(";")[1].split("\\.")[0]);
-
-            // // Date as String in Format yyyy-MM-dd
-            // convertedDate = LocalDate.of(year, month, day).toString();
-
-            // buchungen[i - (iHeaderRow + 1)][ValueDate] = convertedDate;
-
-            // // the Credit or Dbit Inticator is in the csv Data not a separate field
-            // // they is indicates by a minus or nothing bevore the amount (creditorische
-            // // Buchung = haben / Debitorische Buchung = soll)
-            // buchungen[i - (iHeaderRow + 1)][CreditDebitIndicator] = getCreditDebitIndicator(
-            //         csvContent[i].split(";")[11].replace(".", "").replaceAll(",", "."));
-
-            // // the amount in the csv is german, we have to replace the thousand dot with
-            // // null
-            // // and the decimal separator with a dot
-            // if (isGermanFormat) {
-            //     buchungen[i - (iHeaderRow + 1)][Amount] = delteSign(
-            //             csvContent[i].split(";")[11].replace(".", "").replaceAll(",", "."));
-            // } else {
-            //     buchungen[i - (iHeaderRow + 1)][Amount] = delteSign(csvContent[i].split(";")[11].replaceAll(",", ""));
-            // }
-            // buchungen[i - (iHeaderRow + 1)][Unstructured] = csvContent[i].split(";")[4];
-            // buchungen[i - (iHeaderRow + 1)][Creditor] = csvContent[i].split(";")[3];
-            // buchungen[i - (iHeaderRow + 1)][Debitor] = csvContent[i].split(";")[3]; // wird nicht extra aufgeführt
-            //                                                                         // deshalb wird der selbe wert
-            //                                                                         // gelesen
-
+        for (int rowIndex = iHeaderRow + 1; rowIndex < (csvContent.size() - 1); rowIndex++) {
             // to reduce the code we define some Values here                                                                        // gelesen
-            valueDate = LocalDate.parse(csvContent[i].split(";")[1], DateTimeFormatter.ofPattern("d.M.yyyy"));
-            cdtDbtInd = !(csvContent[i].split(";")[11].startsWith("-")) ? "h" : "s";
-            cdtDbtName = csvContent[i].split(";")[3];
-            amount = (csvContent[i].split(";")[11].startsWith("-")
+            valueDate = LocalDate.parse(csvContent.get(rowIndex).split(";")[1], DateTimeFormatter.ofPattern("d.M.yyyy"));
+            cdtDbtInd = !(csvContent.get(rowIndex).split(";")[11].startsWith("-")) ? "h" : "s";
+            cdtDbtName = csvContent.get(rowIndex).split(";")[3];
+            amount = (csvContent.get(rowIndex).split(";")[11].startsWith("-")
                     ? Double.valueOf(
-                            csvContent[i].split(";")[11].replace("-", "").replace(".", "").replaceAll(",", "."))
-                    : Double.valueOf(csvContent[i].split(";")[11].replace(".", "").replaceAll(",", ".")));
+                            csvContent.get(rowIndex).split(";")[11].replace("-", "").replace(".", "").replaceAll(",", "."))
+                    : Double.valueOf(csvContent.get(rowIndex).split(";")[11].replace(".", "").replaceAll(",", ".")));
 
-            comment = csvContent[i].split(";")[4] + " (" + csvContent[i].split(";")[3] + ")";
+            comment = csvContent.get(rowIndex).split(";")[4] + " (" + csvContent.get(rowIndex).split(";")[3] + ")";
 
             billingMonth = valueDate.minusDays(valueDate.getDayOfMonth() - 1);
             bookingEvent = getPossibleEventId(comment);
 
-            buchungen.add(new RacTableRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
+            buchungen.add(new AccountStatementImportRow(valueDate, cdtDbtInd, cdtDbtName, amount, comment, billingMonth, bookingEvent));
         }
     }
 
-    private int findHeaderRow(String HeaderRowStartsWith) {
-        // find the Row that contians the Headers like "Buchung" or "Valuta"
-        for (int i = 0; i < csvContent.length; i++) {
-            // only if the String isn't empty
-            if (!csvContent[i].equals("")) {
-                if (csvContent[i].matches(HeaderRowStartsWith)) {
-                    return i;
-                }
-            }
+  private int findHeaderRow(String HeaderRowStartsWith, List<String> csvContent) {
+    for (int rowIndex = 0; rowIndex < csvContent.size(); rowIndex++) {
+      // only if the String isn't empty
+      if (!csvContent.get(rowIndex).isEmpty()) {
+        if (csvContent.get(rowIndex).matches(HeaderRowStartsWith)) {
+          return rowIndex;
         }
-        return 0;
+      }
+    }
+    return 0;
+  }
+
+  private String searchIban(List<String> csvContent) {
+    /**
+     * search in the whole Array at a german IBAN
+    */
+    for (int rowIndex = 0; rowIndex < csvContent.size(); rowIndex++) {
+      if (!csvContent.get(rowIndex).isEmpty()) {
+        String[] rowParts = csvContent.get(rowIndex).split(";");
+
+        for (int rowFieldIndex = 0; rowFieldIndex < rowParts.length; rowFieldIndex++) {
+          if (rowParts[rowFieldIndex].matches("^DE\\d{2}\\s?([0-9]{4}\\s?){4}[0-9]{2}$")) {
+            return rowParts[rowFieldIndex];
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  private String searchAccountOwner(List<String> csvContent) {
+    /**
+     * search in the whole Array at the Line that begin with "Kunde"
+     */
+    for (int rowIndex = 0; rowIndex < csvContent.size(); rowIndex++) {
+      // only if the String isn't empty
+      if (!csvContent.get(rowIndex).isEmpty()) {
+        String[] rowParts = csvContent.get(rowIndex).split(";");
+
+        if (rowParts[0].equals("Kunde")) {
+          return rowParts[1];
+        }
+      }
     }
 
-    private String searchIban() {
-        // search in the whole Array at a german IBAN
-        for (int i = 0; i < csvContent.length; i++) {
-            // only if the String isn't empty
-            if (!csvContent[i].equals("")) {
-                String[] rowParts = csvContent[i].split(";");
-
-                for (int i2 = 0; i2 < rowParts.length; i2++) {
-                    if (rowParts[i2].matches("^DE\\d{2}\\s?([0-9]{4}\\s?){4}[0-9]{2}$")) {
-                        return rowParts[i2];
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    private String searchAccountOwner() {
-        // search in the whole Array at the Line that begin with "Kunde"
-        for (int i = 0; i < csvContent.length; i++) {
-            // only if the String isn't empty
-            if (!csvContent[i].equals("")) {
-                String[] rowParts = csvContent[i].split(";");
-
-                if (rowParts[0].equals("Kunde")) {
-                    return rowParts[1];
-                }
-            }
-        }
-
-        return "";
-    }
+    return "";
+  }
 
     private int checkBank(List<String> csvContent) {
         String[] rowParts;
@@ -529,30 +462,8 @@ public class ReadCamt {
         return 0;
     }
 
-    private boolean isJointAccount(String iban) {
-        DBTools getter = new DBTools(cn);
-        boolean isJointAccount = false;
-
-        getter.select("""
-                SELECT bemerkung
-                FROM konten
-                WHERE iban = '%s'
-                """.formatted(iban));
-
-        try {
-            getter.first();
-            isJointAccount = getter.getString("bemerkung").equals("Haushaltskonto");
-        } catch (SQLException e) {
-            System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
-                    + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
-            System.exit(1);
-        }
-
-        return isJointAccount;
-    }
-
     private int findAccountId(String iban) {
-        DBTools getter = new DBTools(cn);
+        DBTools getter = new DBTools(dbConnection);
         int accountId = 0;
 
         getter.select("""
@@ -573,12 +484,12 @@ public class ReadCamt {
         return accountId;
     }
 
-    public List<RacTableRow> getBuchungen() {
+    ObservableList<AccountStatementImportRow> getBuchungen() {
         return buchungen;
     }
 
     private String getPossibleEventId(String bookingComment) {
-        DBTools getter = new DBTools(cn);
+        DBTools getter = new DBTools(dbConnection);
         String foundBookingEvent = "";
 
         if (isJointAccount) {
@@ -615,4 +526,18 @@ public class ReadCamt {
 
         return foundBookingEvent;
     }
+
+  private void sortingAccountStatementTransactions() {
+        // sorting the intern ArrayList from new to old
+    this.buchungen.sort(new Comparator<AccountStatementImportRow>() {
+      @Override
+      public int compare(AccountStatementImportRow rowOne, AccountStatementImportRow rowNext) {
+        if (rowOne.getvalueDate().isAfter(rowNext.getvalueDate())) {
+          return -1;
+        } else {
+          return 1;
+        }
+      }
+    });
+  }
 }
