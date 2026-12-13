@@ -553,4 +553,12 @@ public class ReadCamt {
       }
     });
   }
+
+  public LocalDate getOldesValueDate() {
+    return buchungen.get(buchungen.size() - 1).getvalueDate();
+  }
+
+  public LocalDate getYoungestValueDate() {
+    return buchungen.get(0).getvalueDate();
+  }
 }

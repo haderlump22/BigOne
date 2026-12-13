@@ -3,6 +3,9 @@ package de.rachel.app;
 import java.io.File;
 import java.sql.Connection;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 import de.rachel.app.datamodels.AccountStatementImportRow;
 import de.rachel.app.util.InputFormatters;
@@ -10,6 +13,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -46,6 +50,7 @@ public class AccountStatementImport {
   private ObservableList<String> bookingEvents = FXCollections.observableArrayList();
   private TableCell<AccountStatementImportRow, String> activeEditingCell;
   private boolean syncingComboBoxValue = false;
+  private record ExistTransactionsInTimerangeRow(LocalDate valueDate, String cdtDbtInd, Double amount) {};
 
   @FXML
   public void initialize() {
@@ -65,11 +70,138 @@ public class AccountStatementImport {
     });
 
     colValueDate.setCellValueFactory(cellData -> cellData.getValue().valueDateProperty());
+    colValueDate.setCellFactory(column -> new TableCell<>() {
+      @Override
+      protected void updateItem(LocalDate item, boolean empty) {
+        super.updateItem(item, empty);
+
+        setText(null);
+        setGraphic(null);
+        setStyle("");
+
+        if (empty || item == null) {
+          return;
+        }
+
+        setText(InputFormatters.GERMAN_DATE_CONVERTER.toString(item));
+
+        AccountStatementImportRow row = getTableRow() != null ? getTableRow().getItem() : null;
+        boolean markRed = row != null && row.getDublicateStatus();
+
+        if (markRed) {
+          setStyle("-fx-background-color: #f8d7da; -fx-text-fill: #842029;");
+        }
+      }
+    });
+
     colCdtDbtIndicator.setCellValueFactory(cellData -> cellData.getValue().cdtDbtIndicatorProperty());
     colAmount.setCellValueFactory(cellData -> cellData.getValue().amountProperty().asObject());
+    colAmount.setCellFactory(column -> new TextFieldTableCell<>(InputFormatters.GERMAN_DOUBLE_CONVERTER) {
+      @Override
+      public void updateItem(Double item, boolean empty) {
+        super.updateItem(item, empty);
+        setAlignment(Pos.CENTER_RIGHT);
+      }
+    });
 
     colComment.setCellValueFactory(cellData -> cellData.getValue().commentProperty());
-    colComment.setCellFactory(TextFieldTableCell.forTableColumn());
+    colComment.setCellFactory(column -> new TableCell<>() {
+      private TextField textField;
+      private boolean committing = false;
+      private boolean cancelledByEscape = false;
+
+      @Override
+      public void startEdit() {
+        if (!isEditable() || !getTableView().isEditable()) {
+          return;
+        }
+        super.startEdit();
+        if (textField == null) {
+          createTextField();
+        }
+        cancelledByEscape = false;
+        committing = false;
+        String current = getItem() == null ? "" : getItem();
+        textField.setText(current);
+        setText(null);
+        setGraphic(textField);
+        textField.requestFocus();
+        textField.selectAll();
+      }
+
+      @Override
+      public void cancelEdit() {
+        if (isEditing() && !cancelledByEscape && !committing && textField != null) {
+          String currentText = textField.getText();
+          String originalText = getItem() == null ? "" : getItem();
+          if (!currentText.equals(originalText)) {
+            commitEdit(currentText);
+            return;
+          }
+        }
+        super.cancelEdit();
+        setText(getItem());
+        setGraphic(null);
+      }
+
+      @Override
+      public void commitEdit(String newValue) {
+        if (committing) {
+          return;
+        }
+        committing = true;
+        super.commitEdit(newValue);
+        setText(newValue);
+        setGraphic(null);
+        committing = false;
+      }
+
+      @Override
+      protected void updateItem(String item, boolean empty) {
+        super.updateItem(item, empty);
+
+        if (empty) {
+          setText(null);
+          setGraphic(null);
+          return;
+        }
+
+        if (isEditing()) {
+          setText(null);
+          setGraphic(textField);
+        } else {
+          setText(item);
+          setGraphic(null);
+        }
+      }
+
+      private void createTextField() {
+        textField = new TextField();
+
+        textField.setOnAction(event -> {
+          commitEdit(textField.getText());
+          event.consume();
+        });
+
+        textField.setOnKeyPressed(event -> {
+          if (event.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+            cancelledByEscape = true;
+            cancelEdit();
+            event.consume();
+          }
+        });
+
+        textField.focusedProperty().addListener((obs, wasFocused, isNowFocused) -> {
+          if (wasFocused && !isNowFocused && !cancelledByEscape && !committing) {
+            String currentText = textField.getText();
+            String originalText = getItem() == null ? "" : getItem();
+            if (!currentText.equals(originalText)) {
+              commitEdit(currentText);
+            }
+          }
+        });
+      }
+    });
     colComment.setOnEditCommit(event -> {
       event.getRowValue().setComment(event.getNewValue());
     });
@@ -236,6 +368,8 @@ public class AccountStatementImport {
 
   @FXML
   private void openAccountStatement(ActionEvent event) {
+    List<ExistTransactionsInTimerangeRow> existTransactions = new ArrayList<>();
+
     if (event.getSource() instanceof Button sourceNode && sourceNode.getScene() != null) {
       Window window = sourceNode.getScene().getWindow();
       if (window instanceof Stage stage) {
@@ -254,7 +388,11 @@ public class AccountStatementImport {
           // once we know whether account ist joint or not, we can fill the combobox with the correct events
           bookingEvents.setAll(getBookingEvents(accountStatement.isJointAccount()));
 
+          if (existTransactions.size() > 0 ) existTransactions.clear();
+          existTransactions.addAll(getExistTransacitonsInRange(accountStatement.getOldesValueDate(), accountStatement.getYoungestValueDate(), accountStatement.getAccountId()));
+
           accountStatementImportData.setAll(accountStatement.getBuchungen());
+          markExistTransactions(existTransactions);
           iban.setText("IBAN: " + accountStatement.getIbanFormatted());
           importDataButton.setDisable(false);
           dateFrom.setDisable(false);
@@ -279,6 +417,52 @@ public class AccountStatementImport {
         // because we delete one Row in the array and the row after move to the actual
         // index, wie must go on on the same index,
         iRow--;
+      }
+    }
+  }
+
+  private List<ExistTransactionsInTimerangeRow> getExistTransacitonsInRange(LocalDate from, LocalDate to, int accountId) {
+    /**
+     * We need to check every transaction from the imported bank statement against
+     *  potential duplicates that have already been processed. Since we do not want
+     *  to perform a database query for every single transaction, we retrieve the
+     * previously imported entries—covering the same minimum and maximum time range
+     * as the bank statement—from the database and compare them in memory.
+     */
+    DBTools getter = new DBTools(dbConnection);
+    List<ExistTransactionsInTimerangeRow> existTransactions = new ArrayList<>();
+
+    getter.select("""
+        SELECT datum, soll_haben, betrag
+        FROM transaktionen
+        WHERE konten_id = %d
+        AND datum BETWEEN '%s' AND '%s'
+        ORDER BY 1,2
+        """.formatted(accountId, from, to));
+
+
+    try {
+      getter.beforeFirst();
+
+      while (getter.next()) {
+        existTransactions.add(new ExistTransactionsInTimerangeRow(LocalDate.parse(getter.getString("datum"), DateTimeFormatter.ISO_LOCAL_DATE), getter.getString("soll_haben"), getter.getDouble("betrag")));
+      }
+
+    } catch (Exception e) {
+      System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
+          + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
+    }
+
+    return existTransactions;
+  }
+
+  private void markExistTransactions(List<ExistTransactionsInTimerangeRow> existTransactions) {
+    for (AccountStatementImportRow accountStatement : accountStatementImportData) {
+      for (ExistTransactionsInTimerangeRow existTransaction : existTransactions ) {
+        if (accountStatement.getvalueDate().isEqual(existTransaction.valueDate())  && accountStatement.getCdtDbtIndicator().equals(existTransaction.cdtDbtInd())) {
+          accountStatement.setDublicateStaus(true);
+          break;
+        }
       }
     }
   }

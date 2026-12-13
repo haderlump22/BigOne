@@ -17,6 +17,7 @@ public class AccountStatementImportRow {
   private final StringProperty cdtDbtName = new SimpleStringProperty();
   private final ObjectProperty<LocalDate> billingMonth = new SimpleObjectProperty<>();
   private final StringProperty bookingEvent = new SimpleStringProperty();
+  private Boolean isDuplicate = false;
 
   public AccountStatementImportRow(LocalDate valueDate, String cdtDbtIndicator, String cdtDbtName, Double amount, String comment,
       LocalDate billingMonth, String bookingEvent) {
@@ -52,4 +53,7 @@ public class AccountStatementImportRow {
   public String getBookingEvent() {return bookingEvent.get();}
   public StringProperty bookingEventProperty() {return bookingEvent;}
   public void setBookingEvent(String bookingEvent) {this.bookingEvent.set(bookingEvent);}
+
+  public Boolean getDublicateStatus() {return isDuplicate;}
+  public void setDublicateStaus(Boolean isDuplicate) {this.isDuplicate = isDuplicate;}
 }
