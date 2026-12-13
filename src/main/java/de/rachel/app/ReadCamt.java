@@ -6,8 +6,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -16,7 +19,6 @@ import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import java.util.ArrayList;
 import java.util.Comparator;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -25,7 +27,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import org.xml.sax.SAXException;
 
 import de.rachel.app.datamodels.AccountStatementImportRow;
-import de.rachel.app.records.RacTableRow;
 import de.rachel.app.util.BigOneTools;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -301,18 +302,30 @@ public class ReadCamt {
     }
 
     private List<String> readCsv(File accountStatementFile) {
-      List<String> csvContent = new ArrayList<>();
 
-      try (Stream<String> stream = Files.lines(accountStatementFile.toPath(), StandardCharsets.UTF_8)) {
-        csvContent = stream
-            .map(String::trim)
-            .filter(line -> !line.isEmpty())
-            .toList(); // ab Java 16 (bzw. .collect(Collectors.toList()) bei älteren Versionen)
+      try {
+        return readLinesWithCharset(accountStatementFile.toPath(), StandardCharsets.UTF_8);
+      } catch (UncheckedIOException e) {
+        // Typischerweise MalformedInputException bei Nicht-UTF-8-Dateien
+        try {
+          return readLinesWithCharset(accountStatementFile.toPath(), Charset.forName("windows-1252"));
+        } catch (IOException | UncheckedIOException ex) {
+          ex.printStackTrace();
+          return List.of();
+        }
       } catch (IOException e) {
         e.printStackTrace();
+        return List.of();
       }
+    }
 
-      return csvContent;
+    private List<String> readLinesWithCharset(Path path, Charset charset) throws IOException {
+      try (Stream<String> stream = Files.lines(path, charset)) {
+        return stream
+            .map(String::trim)
+            //.filter(line -> !line.isEmpty())
+            .toList();
+      }
     }
 
     private void readDibaData(List<String> csvContent) {
@@ -339,12 +352,12 @@ public class ReadCamt {
             // the Diba Data begin in the row after the Header
             for (int rowIndex = iHeaderRow + 1; rowIndex < csvContent.size(); rowIndex++) {
                 valueDate = LocalDate.parse(csvContent.get(rowIndex).split(";")[1], DateTimeFormatter.ofPattern("d.M.yyyy"));
-                cdtDbtInd = !(csvContent.get(rowIndex).split(";")[7].startsWith("-")) ? "h" : "s";
+                cdtDbtInd = !(csvContent.get(rowIndex).split(";")[8].startsWith("-")) ? "h" : "s";
                 cdtDbtName = csvContent.get(rowIndex).split(";")[2];
-                amount = (csvContent.get(rowIndex).split(";")[7].startsWith("-")
+                amount = (csvContent.get(rowIndex).split(";")[8].startsWith("-")
                         ? Double.valueOf(
-                                csvContent.get(rowIndex).split(";")[7].replace("-", "").replace(".", "").replaceAll(",", "."))
-                        : Double.valueOf(csvContent.get(rowIndex).split(";")[7].replace(".", "").replaceAll(",", ".")));
+                                csvContent.get(rowIndex).split(";")[8].replace("-", "").replace(".", "").replaceAll(",", "."))
+                        : Double.valueOf(csvContent.get(rowIndex).split(";")[8].replace(".", "").replaceAll(",", ".")));
 
                 comment = csvContent.get(rowIndex).split(";")[4] + " (" + csvContent.get(rowIndex).split(";")[2] + ")";
 
