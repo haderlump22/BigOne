@@ -163,14 +163,21 @@ public class AccountStatementImport {
         if (empty) {
           setText(null);
           setGraphic(null);
+          setStyle("");
           return;
         }
 
         if (isEditing()) {
           setText(null);
           setGraphic(textField);
+          setStyle("");
         } else {
           setText(item);
+          if (item.length() > 500) {
+            setStyle("-fx-background-color: #a19e9e;");
+          } else {
+            setStyle("");
+          }
           setGraphic(null);
         }
       }
