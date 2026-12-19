@@ -16,12 +16,16 @@ import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -54,8 +58,21 @@ public class AccountStatementImport {
 
   @FXML
   public void initialize() {
-    // todo combobox has to fill when accountstatement is load
-    // and we know what iban we use
+    ContextMenu sharedContextMenu = createContextMenu(tableAccountStatementImport, null);
+    tableAccountStatementImport.setContextMenu(sharedContextMenu);
+
+    tableAccountStatementImport.setRowFactory(tableView -> {
+      TableRow<AccountStatementImportRow> tableRow = new TableRow<>();
+      ContextMenu tableRowMenu = createContextMenu(tableView, tableRow);
+
+      tableRow.contextMenuProperty().bind(
+          javafx.beans.binding.Bindings.when(tableRow.emptyProperty())
+              .then(sharedContextMenu)
+              .otherwise(tableRowMenu));
+
+      return tableRow;
+    });
+
     bookingEventComboBox = new SearchableComboBox<String>(bookingEvents);
     bookingEventComboBox.setStyle("-fx-font-size: 9px;");
     bookingEventComboBox.valueProperty().addListener((observable, oldValue, newValue) -> {
@@ -326,6 +343,13 @@ public class AccountStatementImport {
       if (newDate != null) {
         if (newDate.isAfter(dateFrom.getValue())) {
           filterAccountStatementImportData(dateFrom.getValue(), dateTo.getValue());
+          if (accountStatementImportData.size() < 1) {
+            importDataButton.setDisable(true);
+            dateFrom.setValue(null);
+            dateFrom.setDisable(true);
+            dateTo.setValue(null);
+            dateTo.setDisable(true);
+          }
         } else {
           dateFrom.setValue(null);
           dateTo.setValue(null);
@@ -403,6 +427,10 @@ public class AccountStatementImport {
           iban.setText("IBAN: " + accountStatement.getIbanFormatted());
           importDataButton.setDisable(false);
           dateFrom.setDisable(false);
+        } else {
+          importDataButton.setDisable(true);
+          dateFrom.setValue(null);
+          dateTo.setValue(null);
         }
 
       }
@@ -472,5 +500,59 @@ public class AccountStatementImport {
         }
       }
     }
+  }
+
+  private ContextMenu createContextMenu(TableView<AccountStatementImportRow> table, TableRow<AccountStatementImportRow> tableRow) {
+    ContextMenu menu = new ContextMenu();
+
+    // --- Zeilenbezogene Einträge ---
+    MenuItem deleteItem = new MenuItem("Zeile löschen");
+    MenuItem nullLiqui = new MenuItem("aktuellen Liqui=>NULL");
+
+    deleteItem.setOnAction(event -> {
+      AccountStatementImportRow item = resolveRowItem(table, tableRow);
+      if (item != null) {
+        table.getItems().remove(item);
+      }
+    });
+
+
+    nullLiqui.setOnAction(event -> {
+      AccountStatementImportRow item = resolveRowItem(table, tableRow);
+      if (item != null) {
+        // Zeilenbezogene Aktion ausführen
+      }
+    });
+
+    if (tableRow != null) {
+      nullLiqui.disableProperty().bind(tableRow.emptyProperty());
+      deleteItem.disableProperty().bind(tableRow.emptyProperty());
+    } else {
+      nullLiqui.setDisable(true);
+      deleteItem.setDisable(true);
+    }
+
+    // --- Tabellenbezogene (globale) Einträge ---
+    MenuItem nullAllLiqui = new MenuItem("alle Liqui=>NULL");
+
+    nullAllLiqui.setOnAction(event -> {
+      // Neue Buchung / Zeile zur Tabelle hinzufügen
+    });
+
+
+    menu.getItems().addAll(
+        deleteItem,
+        nullLiqui,
+        new SeparatorMenuItem(),
+        nullAllLiqui);
+
+    return menu;
+  }
+
+  private AccountStatementImportRow resolveRowItem(TableView<AccountStatementImportRow> table, TableRow<AccountStatementImportRow> tableRow) {
+    if (tableRow != null && !tableRow.isEmpty() && tableRow.getItem() != null) {
+      return tableRow.getItem();
+    }
+    return table.getSelectionModel().getSelectedItem();
   }
 }
