@@ -520,7 +520,7 @@ public class AccountStatementImport {
     nullLiqui.setOnAction(event -> {
       AccountStatementImportRow item = resolveRowItem(table, tableRow);
       if (item != null) {
-        // Zeilenbezogene Aktion ausführen
+        tableRow.getItem().setBillingMonth(null);
       }
     });
 
@@ -536,7 +536,9 @@ public class AccountStatementImport {
     MenuItem nullAllLiqui = new MenuItem("alle Liqui=>NULL");
 
     nullAllLiqui.setOnAction(event -> {
-      // Neue Buchung / Zeile zur Tabelle hinzufügen
+      for (int actualRow = 0; actualRow < accountStatementImportData.size(); actualRow++) {
+        accountStatementImportData.get(actualRow).setBillingMonth(null);
+      }
     });
 
 
