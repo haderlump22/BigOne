@@ -19,7 +19,7 @@ import javafx.scene.control.TextFormatter;
 import javafx.scene.control.Tooltip;
 import javafx.stage.Stage;
 
-public class TransactionSplittingDialog {
+public class AmountSplittingDialog {
   private Connection dbConnection = null;
   private Stage ownStage = null;
   private Double amountToSplit = 0.0;

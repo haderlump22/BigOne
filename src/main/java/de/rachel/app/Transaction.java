@@ -304,7 +304,7 @@ public class Transaction {
       Parent splittingDialogRoot = splittingLoader.load();
 
       // 2. Controller des Dialogs holen (wichtig, um später Daten abzufragen)
-      TransactionSplittingDialog splittingDialogController = splittingLoader.getController();
+      AmountSplittingDialog splittingDialogController = splittingLoader.getController();
 
       Stage splittingDialogStage = new Stage();
 
