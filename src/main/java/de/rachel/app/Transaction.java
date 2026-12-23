@@ -195,7 +195,8 @@ public class Transaction {
     // detailierte informatioenen zu einer Transaktionen aufzunehmen
     switch (dataToSave.get(0).eventId()) {
       case TANKEN:
-        refuelingData = getRefulingData();
+        refuelingData.clear();
+        refuelingData.addAll(getRefulingData());
 
         if (refuelingData == null ) {
           System.exit(1);
@@ -210,7 +211,8 @@ public class Transaction {
 
         break;
       case AUFTEILUNG:
-        splittingData = getSplittingData(dataToSave.get(0).amount(), comment.getText());
+        splittingData.clear();
+        splittingData.addAll(getSplittingData(dataToSave.get(0).amount(), comment.getText()));
 
         // nun die Daten einfuegen
         transaktionsId = insertTransaction(dataToSave);
