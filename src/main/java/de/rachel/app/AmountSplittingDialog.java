@@ -1,13 +1,12 @@
 package de.rachel.app;
 
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
 import de.rachel.app.records.SplittingRow;
 import de.rachel.app.util.BigOneTools;
+import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -20,11 +19,9 @@ import javafx.scene.control.Tooltip;
 import javafx.stage.Stage;
 
 public class AmountSplittingDialog {
-  private Connection dbConnection = null;
   private Stage ownStage = null;
   private Double amountToSplit = 0.0;
   private Double amountRestToSplit = 0.0;
-  private String iban = "";
   private List<SplittingRow> splittingData = new ArrayList<>();
 
   @FXML
@@ -82,9 +79,6 @@ public class AmountSplittingDialog {
 
     amount.setTextFormatter(new TextFormatter<>(decimalMaskFilter));
     amount.setPromptText("0,00");
-
-    fill_event();
-
   }
 
   @FXML
@@ -112,10 +106,6 @@ public class AmountSplittingDialog {
     ownStage.close();
   }
 
-  void setDbConnection(Connection dbConnection) {
-    this.dbConnection = dbConnection;
-  }
-
   void setOwnStage(Stage ownStage) {
     this.ownStage = ownStage;
   }
@@ -131,70 +121,12 @@ public class AmountSplittingDialog {
     transactionInfo.setTooltip(new Tooltip(comment));
   }
 
-  void setIban(String iban) {
-    this.iban = iban;
-  }
-
   List<SplittingRow> getSplittingData() {
     return splittingData;
   }
 
-  private void fill_event() {
-    DBTools getter = new DBTools(dbConnection);
-
-    // if we change the iban we has to clear first from the old Content
+  void setEvents(ObservableList<String> eventList) {
     event.getItems().clear();
-
-    if (isJointAccount(iban)) {
-      getter.select("""
-          SELECT ha_kategorie_id id, kategoriebezeichnung bez
-          FROM ha_kategorie
-          ORDER BY 2
-          """);
-    } else {
-      getter.select("""
-          SELECT ereigniss_id id, ereigniss_krzbez bez
-          FROM kontenereignisse
-          WHERE gueltig = TRUE
-          ORDER BY 2
-          """);
-    }
-
-    try {
-      getter.beforeFirst();
-
-      while (getter.next()) {
-        event.getItems().add(getter.getString("bez") + " (" + getter.getInt("id") + ")");
-      }
-
-      event.getSelectionModel().selectFirst();
-
-    } catch (Exception e) {
-      System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
-          + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
-    }
-
-  }
-
-  private boolean isJointAccount(String iban) {
-    DBTools getter = new DBTools(dbConnection);
-    boolean isJointAccount = false;
-
-    getter.select("""
-        SELECT bemerkung
-        FROM konten
-        WHERE iban = '%s'
-        """.formatted(iban));
-
-    try {
-      getter.first();
-      isJointAccount = getter.getString("bemerkung").equals("Haushaltskonto");
-    } catch (SQLException e) {
-      System.err.println(this.getClass().getName() + "/" + e.getStackTrace()[2].getMethodName() + " (Line: "
-          + e.getStackTrace()[0].getLineNumber() + "): " + e.toString());
-      System.exit(1);
-    }
-
-    return isJointAccount;
+    event.getItems().addAll(eventList);
   }
 }

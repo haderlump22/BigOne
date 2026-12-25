@@ -64,7 +64,9 @@ public class RefuelingDialog {
 
     liter.setTextFormatter(new TextFormatter<>(decimalMaskFilter));
     liter.setPromptText("0,00");
+  }
 
+  void fillAllCombobox() {
     fill_automotiv();
     fill_fuelType();
   }

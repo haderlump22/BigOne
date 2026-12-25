@@ -198,10 +198,6 @@ public class Transaction {
         refuelingData.clear();
         refuelingData.addAll(getRefulingData());
 
-        if (refuelingData == null ) {
-          System.exit(1);
-        }
-
         // insert Data in that ordner, because we need the transaction_id for the refuelingData
         transaktionsId = insertTransaction(dataToSave);
         if (transaktionsId == null || transaktionsId < 0)
@@ -282,6 +278,7 @@ public class Transaction {
       Stage refuelingDialogStage = new Stage();
 
       refuelingDialogController.setDbConnection(dbConnection);
+      refuelingDialogController.fillAllCombobox();
       refuelingDialogController.setOwnStage(refuelingDialogStage);
 
       // 4. MODAL machen (blockiert das Hauptfenster)
@@ -302,25 +299,21 @@ public class Transaction {
   private List<SplittingRow> getSplittingData(Double amount, String comment) {
     try {
       // 1. FXML laden
-      FXMLLoader splittingLoader = new FXMLLoader(getClass().getResource("TransactionSplittingDialog.fxml"));
-      Parent splittingDialogRoot = splittingLoader.load();
-
-      // 2. Controller des Dialogs holen (wichtig, um später Daten abzufragen)
+      FXMLLoader splittingLoader = new FXMLLoader(getClass().getResource("AmountSplittingDialog.fxml"));
+      Scene amountSplittingDialogScene = new Scene(splittingLoader.load());
       AmountSplittingDialog splittingDialogController = splittingLoader.getController();
-
       Stage splittingDialogStage = new Stage();
 
-      splittingDialogController.setDbConnection(dbConnection);
+      splittingDialogController.setOwnStage(splittingDialogStage);
+      splittingDialogController.setEvents(event.getItems());
       splittingDialogController.setAmountToSplit(amount);
       splittingDialogController.setComment(comment);
-      splittingDialogController.setIban(iban.getSelectionModel().getSelectedItem().replace(" ", ""));
-      splittingDialogController.setOwnStage(splittingDialogStage);
 
       // 4. MODAL machen (blockiert das Hauptfenster)
       splittingDialogStage.setTitle("Aufteilung");
       splittingDialogStage.initModality(Modality.APPLICATION_MODAL);
       splittingDialogStage.initOwner(ownStage);
-      splittingDialogStage.setScene(new Scene(splittingDialogRoot));
+      splittingDialogStage.setScene(amountSplittingDialogScene);
       splittingDialogStage.showAndWait();
 
       // 6. Werte auslesen, NACHDEM der Dialog geschlossen wurde
